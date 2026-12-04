@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "qm",
+  "version": "1.0.0",
+  "name": "QM",
+  "environment": "client",
+  "entrypoints": { "client": ["net.example.qm.QMClient"] },
+  "mixins": ["qm.mixins.json"],
+  "depends": { "fabricloader": ">=0.16.0", "minecraft": "~1.21.11", "fabric-api": "*" }
+}
