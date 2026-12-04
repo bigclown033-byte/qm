@@ -50,7 +50,7 @@ public class QMClient implements ClientModInitializer {
             }
             if (nearest != null) {
                 // Rapid fly directly away from the closest player.
-                Vec3d away = p.getPos().subtract(nearest.getPos());
+                Vec3d away = new Vec3d(p.getX() - nearest.getX(), 0, p.getZ() - nearest.getZ());
                 Vec3d flat = new Vec3d(away.x, 0, away.z);
                 if (flat.lengthSquared() < 1.0E-4) flat = new Vec3d(1, 0, 0);
                 flat = flat.normalize().multiply(State.escapeSpeed);
