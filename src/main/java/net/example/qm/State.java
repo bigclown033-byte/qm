@@ -11,6 +11,7 @@ public class State {
     public static double escapeLift = 0.3;
     public static boolean esp = false;
     public static double espRange = 64.0;
+    public static boolean noWeb = false;   // spider: no cobweb slowdown
     public static boolean jesus = false;
     public static int jesusKey = -1;       // GLFW key code, -1 = unset
     public static boolean listening = false;

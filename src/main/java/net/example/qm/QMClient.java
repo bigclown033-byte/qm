@@ -2,6 +2,7 @@ package net.example.qm;
 
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.attribute.EntityAttribute;
@@ -11,27 +12,21 @@ import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.registry.tag.FluidTags;
-import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import org.lwjgl.glfw.GLFW;
-
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
 
 public class QMClient implements ClientModInitializer {
     private static final Identifier SPEED_ID = Identifier.of("qm", "speed");
     private static final Identifier REACH_ID = Identifier.of("qm", "reach");
-    private static final String[] ARROWS = {"\u2191", "\u2197", "\u2192", "\u2198", "\u2193", "\u2199", "\u2190", "\u2196"};
     private boolean wasDown;
     private boolean wasJesusKey;
 
     @Override
     public void onInitializeClient() {
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+        HudRenderCallback.EVENT.register(Tracers::render);
     }
 
     private void tick(MinecraftClient mc) {
@@ -85,49 +80,44 @@ public class QMClient implements ClientModInitializer {
         }
 
         if (State.jesus) jesus(mc, p);
-        if (State.esp) espHud(mc, p);
     }
 
-    // Walk on water: hold the player at the surface unless sneaking or jumping.
+    // Walk on water. Jesus controls your movement on the surface itself, so the Speed slider applies there too.
     private void jesus(MinecraftClient mc, ClientPlayerEntity p) {
-        if (p.isSneaking() || mc.options.jumpKey.isPressed()) return;
         BlockPos feet = p.getBlockPos();
         boolean inWater = mc.world.getFluidState(feet).isIn(FluidTags.WATER);
         boolean aboveWater = mc.world.getFluidState(feet.up()).isIn(FluidTags.WATER);
         boolean belowWater = mc.world.getFluidState(feet.down()).isIn(FluidTags.WATER);
         double frac = p.getY() - feet.getY();
         Vec3d v = p.getVelocity();
-        if (inWater && aboveWater) {
-            p.setVelocity(v.x, 0.2, v.z);           // submerged: rise
-        } else if (inWater) {
-            p.setVelocity(v.x, frac < 0.8 ? 0.12 : 0.0, v.z); // at the surface: hold
-        } else if (belowWater && frac < 0.2) {
-            p.setVelocity(v.x, 0.0, v.z);
+
+        if (inWater && aboveWater) {                 // submerged: rise to the surface
+            p.setVelocity(v.x, 0.2, v.z);
+            return;
         }
+        boolean hold = inWater || (belowWater && frac < 0.2);
+        if (!hold) return;
+        if (v.y > 0.25) return;                       // you jumped: let the jump happen
+
+        double vy = inWater ? (frac < 0.8 ? 0.12 : 0.0) : 0.0;
+        double[] h = walk(mc, p);
+        p.setVelocity(h[0], vy, h[1]);
     }
 
-    // ESP: players glow through walls (see EntityMixin) and the nearest ones are
-    // listed above your hotbar with a direction arrow and distance.
-    private void espHud(MinecraftClient mc, ClientPlayerEntity p) {
-        List<PlayerEntity> near = new ArrayList<>();
-        for (PlayerEntity o : mc.world.getPlayers()) {
-            if (o != p && o.distanceTo(p) <= State.espRange) near.add(o);
-        }
-        if (near.isEmpty()) return;
-        near.sort(Comparator.comparingDouble(o -> o.distanceTo(p)));
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < Math.min(3, near.size()); i++) {
-            PlayerEntity o = near.get(i);
-            double dx = o.getX() - p.getX();
-            double dz = o.getZ() - p.getZ();
-            float yawTo = (float) Math.toDegrees(Math.atan2(-dx, dz));
-            float diff = MathHelper.wrapDegrees(yawTo - p.getYaw());
-            int idx = Math.floorMod(Math.round(diff / 45f), 8);
-            if (i > 0) sb.append("   ");
-            sb.append(o.getName().getString()).append(' ').append(ARROWS[idx])
-              .append(' ').append(Math.round(o.distanceTo(p))).append('m');
-        }
-        mc.inGameHud.setOverlayMessage(Text.literal(sb.toString()), false);
+    // Horizontal velocity from the movement keys, at walking speed times the Speed slider.
+    private double[] walk(MinecraftClient mc, ClientPlayerEntity p) {
+        double fwd = (mc.options.forwardKey.isPressed() ? 1 : 0) - (mc.options.backKey.isPressed() ? 1 : 0);
+        double side = (mc.options.rightKey.isPressed() ? 1 : 0) - (mc.options.leftKey.isPressed() ? 1 : 0);
+        if (fwd == 0 && side == 0) return new double[]{0, 0};
+        double yaw = Math.toRadians(p.getYaw());
+        double x = -Math.sin(yaw) * fwd + -Math.cos(yaw) * side;
+        double z = Math.cos(yaw) * fwd + -Math.sin(yaw) * side;
+        double len = Math.hypot(x, z);
+        if (len < 1.0E-6) return new double[]{0, 0};
+        double speed = 0.2158 * State.speed;
+        if (p.isSprinting()) speed *= 1.3;
+        if (p.isSneaking()) speed *= 0.3;
+        return new double[]{x / len * speed, z / len * speed};
     }
 
     private void setMod(PlayerEntity p, RegistryEntry<EntityAttribute> attr, Identifier id,

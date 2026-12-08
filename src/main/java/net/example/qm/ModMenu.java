@@ -39,6 +39,7 @@ public class ModMenu extends Screen {
             b.setMessage(keyLabel());
         }).dimensions(rx, y + 72, 200, 20).build();
         addDrawableChild(keyBtn);
+        addDrawableChild(toggle(rx, y + 96, "Spider (no webs)", () -> State.noWeb, () -> State.noWeb = !State.noWeb));
     }
 
     @Override
